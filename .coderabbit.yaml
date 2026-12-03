@@ -27,6 +27,10 @@ reviews:
       instructions: >-
         Latin text helpers. Must handle macrons both as precomposed letters (ā) and as a
         combining mark (a + U+0304), and must not change other accents.
+    - path: "src/lib/srs.ts"
+      instructions: >-
+        Spaced repetition (SM-2). review() must never change its input card, ease must stay
+        at or above MIN_EASE, and every interval change needs a test with exact numbers.
     - path: ".github/workflows/**"
       instructions: >-
         The job must stay named "test", because branch protection requires that check.
