@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+tone_instructions: "Explain the why behind each suggestion. The author is learning, so keep it clear and concrete."
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!**/package-lock.json"
+    - "!dist/**"
+    - "!**/*.svg"
+    - "!**/*.png"
+    - "!**/*.wav"
+    - "!**/*.opus"
+    - "!**/*.mp3"
+  path_instructions:
+    - path: "src/lib/**/*.ts"
+      instructions: >-
+        Pure logic. Must not touch the DOM, window, document or localStorage.
+        Every exported function needs a doc comment and tests in a matching .test.ts file.
+        Time and randomness must be passed in as parameters.
+    - path: "src/lib/latin.ts"
+      instructions: >-
+        Latin text helpers. Must handle macrons both as precomposed letters (ā) and as a
+        combining mark (a + U+0304), and must not change other accents.
+    - path: ".github/workflows/**"
+      instructions: >-
+        The job must stay named "test", because branch protection requires that check.
+    - path: "scripts/**"
+      instructions: >-
+        Local-only build scripts. The Gemini API key must only come from the environment,
+        never be printed, logged or written to a file.
+
+chat:
+  auto_reply: true
