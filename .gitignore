@@ -1,3 +1,8 @@
+# Secrets (Gemini API key)
+.env
+.env.*
+!.env.example
+
 # Logs
 logs
 *.log
