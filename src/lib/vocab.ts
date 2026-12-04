@@ -6,7 +6,8 @@ import { stripMacrons } from './latin';
  * so a typo in the data fails CI instead of reaching the site.
  */
 
-export type Gender = 'm' | 'f' | 'n';
+/** Masculine, feminine, neuter, or common (either m or f, like `cīvis`: dictionaries mark it "c."). */
+export type Gender = 'm' | 'f' | 'n' | 'c';
 export type Declension = 1 | 2 | 3 | 4 | 5;
 /** '3io' is the third conjugation with -iō verbs (capiō, capere). */
 export type Conjugation = 1 | 2 | 3 | '3io' | 4 | 'irregular';

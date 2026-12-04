@@ -87,5 +87,6 @@ describe('checkWords', () => {
   it('rejects adjectives with the wrong forms', () => {
     expect(problemsFor({ ...adjective, forms: ['bonus'] })).toEqual(['adjectives need 2 or 3 forms']);
     expect(problemsFor({ ...adjective, forms: ['bona', 'bonus', 'bonum'] })).toEqual(['first form must equal the lemma']);
+    expect(problemsFor({ ...adjective, forms: ['bonus', 'bona.', 'bonum'] })).toEqual(['forms must be Latin letters']);
   });
 });

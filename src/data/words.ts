@@ -55,7 +55,7 @@ export const WORDS: readonly Word[] = [
   { id: 'mater', lemma: 'māter', pos: 'noun', genitive: 'mātris', gender: 'f', declension: 3, meanings: ['mother'] },
   { id: 'frater', lemma: 'frāter', pos: 'noun', genitive: 'frātris', gender: 'm', declension: 3, meanings: ['brother'] },
   { id: 'soror', lemma: 'soror', pos: 'noun', genitive: 'sorōris', gender: 'f', declension: 3, meanings: ['sister'] },
-  { id: 'civis', lemma: 'cīvis', pos: 'noun', genitive: 'cīvis', gender: 'm', declension: 3, meanings: ['citizen'] },
+  { id: 'civis', lemma: 'cīvis', pos: 'noun', genitive: 'cīvis', gender: 'c', declension: 3, meanings: ['citizen'] },
   { id: 'urbs', lemma: 'urbs', pos: 'noun', genitive: 'urbis', gender: 'f', declension: 3, meanings: ['city'] },
   { id: 'lux', lemma: 'lūx', pos: 'noun', genitive: 'lūcis', gender: 'f', declension: 3, meanings: ['light'] },
   { id: 'amor', lemma: 'amor', pos: 'noun', genitive: 'amōris', gender: 'm', declension: 3, meanings: ['love'] },
