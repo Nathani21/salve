@@ -31,6 +31,13 @@ reviews:
       instructions: >-
         Spaced repetition (SM-2). review() must never change its input card, ease must stay
         at or above MIN_EASE, and every interval change needs a test with exact numbers.
+    - path: "src/lib/vocab.ts"
+      instructions: >-
+        Word types and checkWords. Every rule in checkWords needs a test with a bad example.
+    - path: "src/data/**"
+      instructions: >-
+        Latin vocabulary data. Check Latin spelling, macrons (long vowels), genitives,
+        genders, declensions, conjugations and principal parts against standard dictionaries.
     - path: ".github/workflows/**"
       instructions: >-
         The job must stay named "test", because branch protection requires that check.
