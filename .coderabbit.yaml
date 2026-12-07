@@ -38,6 +38,10 @@ reviews:
       instructions: >-
         Latin vocabulary data. Check Latin spelling, macrons (long vowels), genitives,
         genders, declensions, conjugations and principal parts against standard dictionaries.
+    - path: "src/lib/audio.ts"
+      instructions: >-
+        Helpers for scripts/make-audio.ts. Splitting must never return pieces outside
+        the recording, and every parsing case needs a test with a real-looking ffmpeg log.
     - path: ".github/workflows/**"
       instructions: >-
         The job must stay named "test", because branch protection requires that check.

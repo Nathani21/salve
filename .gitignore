@@ -160,3 +160,6 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Temporary audio from scripts/make-audio.ts
+.audio-tmp/
