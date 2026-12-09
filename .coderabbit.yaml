@@ -38,6 +38,14 @@ reviews:
       instructions: >-
         Latin vocabulary data. Check Latin spelling, macrons (long vowels), genitives,
         genders, declensions, conjugations and principal parts against standard dictionaries.
+    - path: "src/lib/chat.ts"
+      instructions: >-
+        Shared by the page and the server. Treat request bodies and AI answers as untrusted:
+        every field checked, limits enforced, and every rejection covered by a test.
+    - path: "src/data/scenes.ts"
+      instructions: >-
+        Role-play scenes for total beginners. Check the Latin (macrons, grammar) of openings
+        and focus phrases, and that goals are reachable in a few short messages.
     - path: ".github/workflows/**"
       instructions: >-
         The job must stay named "test", because branch protection requires that check.
