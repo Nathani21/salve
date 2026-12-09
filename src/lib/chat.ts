@@ -51,7 +51,10 @@ export interface ChatReply {
 /** Limits that keep requests small (cost, speed) and stop abuse of the free quota. */
 export const LIMITS = {
   maxMessages: 24,
+  /** For the learner's messages. */
   maxMessageLength: 300,
+  /** For the character's lines: replies longer than this are rejected, so history always fits. */
+  maxReplyLength: 600,
   maxSuggestions: 3,
   maxGlossary: 30,
   maxCorrections: 5,
@@ -83,9 +86,8 @@ export function parseChatRequest(body: unknown, knownSceneIds: ReadonlySet<strin
     if (typeof text !== 'string') return err(`Message ${index + 1} has no text.`);
     const trimmed = text.normalize('NFC').trim();
     if (trimmed === '') return err(`Message ${index + 1} is empty.`);
-    if (trimmed.length > LIMITS.maxMessageLength) {
-      return err(`Message ${index + 1} is too long (at most ${LIMITS.maxMessageLength} characters).`);
-    }
+    const max = role === 'learner' ? LIMITS.maxMessageLength : LIMITS.maxReplyLength;
+    if (trimmed.length > max) return err(`Message ${index + 1} is too long (at most ${max} characters).`);
     clean.push({ role, text: trimmed });
   }
 
@@ -109,6 +111,8 @@ export function parseChatReply(text: string): Result<ChatReply> {
 
   const reply = cleanString(data.reply);
   if (!reply) return err('The answer had no reply.');
+  // Same limit as character lines in parseChatRequest, so this reply can be sent back as history.
+  if (reply.length > LIMITS.maxReplyLength) return err('The answer was too long.');
   if (typeof data.goalReached !== 'boolean') return err('The answer had no goalReached.');
 
   const corrections = cleanList(data.corrections, LIMITS.maxCorrections, (item) => {

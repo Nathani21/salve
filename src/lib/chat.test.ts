@@ -77,6 +77,16 @@ describe('parseChatRequest', () => {
     });
   });
 
+  it('allows character lines up to the reply limit, not the learner limit', () => {
+    const line = (text: string): ChatMessage => ({ role: 'character', text });
+    const at = 'a'.repeat(LIMITS.maxReplyLength);
+    expect(parseChatRequest({ sceneId: 'salve-forum', messages: [line(at), answer] }, IDS).ok).toBe(true);
+    expect(parseChatRequest({ sceneId: 'salve-forum', messages: [line(`${at}a`), answer] }, IDS)).toEqual({
+      ok: false,
+      error: `Message 1 is too long (at most ${LIMITS.maxReplyLength} characters).`,
+    });
+  });
+
   it('rejects too many messages', () => {
     const messages = Array.from({ length: LIMITS.maxMessages + 1 }, () => answer);
     expect(parseChatRequest({ sceneId: 'salve-forum', messages }, IDS)).toEqual({
@@ -113,6 +123,22 @@ describe('parseChatReply', () => {
       JSON.stringify({ ...good, suggestions: [{ latin: 'Ita.' }, 'x', { latin: 'Minimē.', english: 'No.' }] }),
     );
     expect(result.ok && result.value.suggestions).toEqual([{ latin: 'Minimē.', english: 'No.' }]);
+  });
+
+  it('rejects a reply over the limit, so it can always be sent back as history', () => {
+    const at = 'a'.repeat(LIMITS.maxReplyLength);
+    expect(parseChatReply(JSON.stringify({ ...good, reply: at })).ok).toBe(true);
+    expect(parseChatReply(JSON.stringify({ ...good, reply: `${at}a` }))).toEqual({
+      ok: false,
+      error: 'The answer was too long.',
+    });
+  });
+
+  it('accepts its own replies as history in the next request', () => {
+    const result = parseChatReply(JSON.stringify({ ...good, reply: 'a'.repeat(LIMITS.maxReplyLength) }));
+    if (!result.ok) throw new Error(result.error);
+    const next = [opening, answer, { role: 'character' as const, text: result.value.reply }, answer];
+    expect(parseChatRequest({ sceneId: 'salve-forum', messages: next }, IDS).ok).toBe(true);
   });
 
   it('keeps at most the limit of each list', () => {
