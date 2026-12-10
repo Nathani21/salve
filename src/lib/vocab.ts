@@ -1,4 +1,4 @@
-import { stripMacrons } from './latin';
+import { stripMacrons } from './latin.js';
 
 /**
  * Vocabulary types and the rules every word in the word list must follow.

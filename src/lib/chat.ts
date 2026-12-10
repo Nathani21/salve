@@ -1,6 +1,6 @@
-import type { Scene } from '../data/scenes';
-import { err, ok, type Result } from './result';
-import type { Word } from './vocab';
+import type { Scene } from '../data/scenes.js';
+import { err, ok, type Result } from './result.js';
+import type { Word } from './vocab.js';
 
 /**
  * The chat's shared language: what the browser sends to `/api/chat`, what the AI must

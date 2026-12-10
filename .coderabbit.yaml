@@ -46,6 +46,14 @@ reviews:
       instructions: >-
         Role-play scenes for total beginners. Check the Latin (macrons, grammar) of openings
         and focus phrases, and that goals are reachable in a few short messages.
+    - path: "src/server/**/*.ts"
+      instructions: >-
+        Server code for the Vercel function. The API key must only travel in a request header
+        and never be logged or returned; never log user message text; reject bad requests
+        before calling Gemini; relative imports must end in .js.
+    - path: "api/**"
+      instructions: >-
+        Vercel function entry points. Keep them thin: logic lives in src/server and is tested there.
     - path: ".github/workflows/**"
       instructions: >-
         The job must stay named "test", because branch protection requires that check.

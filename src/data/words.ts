@@ -1,4 +1,4 @@
-import type { Word } from '../lib/vocab';
+import type { Word } from '../lib/vocab.js';
 
 /**
  * Starter vocabulary: common beginner words, in the order they are introduced.
