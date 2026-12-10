@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type ChatReply } from '../lib/chat.js';
-import { handleChat, type ChatDeps } from './chat-handler.js';
+import { MAX_BODY_BYTES, handleChat, isJsonContentType, readLimitedText, type ChatDeps } from './chat-handler.js';
 
 const reply: ChatReply = {
   reply: 'Salvē, Nathaniel!',
@@ -19,12 +19,12 @@ const goodBody = {
   ],
 };
 
-/** A fake Gemini that records what it was sent and answers with `response`. */
-function fakeGemini(response: Response | (() => never)) {
+/** A fake Gemini that records what it was sent and answers with `respond(init)`. */
+function fakeGemini(respond: (init: RequestInit) => Response) {
   const calls: { url: string; init: RequestInit }[] = [];
   const fetch = (async (url: string, init: RequestInit) => {
     calls.push({ url, init });
-    return typeof response === 'function' ? response() : response;
+    return respond(init);
   }) as typeof globalThis.fetch;
   return { fetch, calls };
 }
@@ -32,6 +32,25 @@ function fakeGemini(response: Response | (() => never)) {
 function geminiAnswer(text: string, status = 200): Response {
   return new Response(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] }), {
     status,
+  });
+}
+
+/** A body stream that fails while it is being read. */
+function brokenBody(): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    start(controller) {
+      controller.error(new Error('connection reset'));
+    },
+  });
+}
+
+/** A body that starts but never finishes, until the request's signal aborts it (like a real fetch). */
+function hangingBody(signal: AbortSignal | null | undefined): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"candidates":'));
+      signal?.addEventListener('abort', () => controller.error(signal.reason));
+    },
   });
 }
 
@@ -50,7 +69,7 @@ async function run(request: Request, deps: Partial<ChatDeps> & Pick<ChatDeps, 'f
 
 describe('handleChat', () => {
   it('returns the checked reply', async () => {
-    const gemini = fakeGemini(geminiAnswer(JSON.stringify(reply)));
+    const gemini = fakeGemini(() => geminiAnswer(JSON.stringify(reply)));
     const result = await run(post(goodBody), { fetch: gemini.fetch });
     expect(result.status).toBe(200);
     expect(result.body).toEqual({ ok: true, reply });
@@ -58,7 +77,7 @@ describe('handleChat', () => {
   });
 
   it('sends the key in a header, never in the URL, and asks for the reply schema', async () => {
-    const gemini = fakeGemini(geminiAnswer(JSON.stringify(reply)));
+    const gemini = fakeGemini(() => geminiAnswer(JSON.stringify(reply)));
     await run(post(goodBody), { fetch: gemini.fetch });
     const call = gemini.calls[0]!;
     expect(call.url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent');
@@ -68,44 +87,117 @@ describe('handleChat', () => {
     expect(sent.systemInstruction.parts[0].text).toContain('Mārcus');
   });
 
+  it.each(['application/json', 'Application/JSON', 'application/json; charset=utf-8'])(
+    'accepts the content type %s',
+    async (contentType) => {
+      const gemini = fakeGemini(() => geminiAnswer(JSON.stringify(reply)));
+      expect((await run(post(goodBody, contentType), { fetch: gemini.fetch })).status).toBe(200);
+    },
+  );
+
   it.each<[string, Request, number, string]>([
     ['a GET', new Request('https://salve.test/api/chat'), 405, 'Use POST.'],
     ['a form instead of JSON', post('a=1', 'application/x-www-form-urlencoded'), 415, 'Send JSON.'],
+    ['text that mentions JSON in a parameter', post(goodBody, 'text/plain; note=application/json'), 415, 'Send JSON.'],
     ['broken JSON', post('{"sceneId":'), 400, 'The request was not valid JSON.'],
     ['an unknown scene', post({ ...goodBody, sceneId: 'mars' }), 400, 'Unknown scene.'],
     ['a huge body', post({ ...goodBody, padding: 'x'.repeat(40_000) }), 413, 'The conversation is too large.'],
   ])('rejects %s without calling Gemini', async (_, request, status, error) => {
-    const gemini = fakeGemini(geminiAnswer(JSON.stringify(reply)));
+    const gemini = fakeGemini(() => geminiAnswer(JSON.stringify(reply)));
     const result = await run(request, { fetch: gemini.fetch });
     expect(result).toMatchObject({ status, body: { ok: false, error } });
     expect(gemini.calls.length).toBe(0);
   });
 
   it('says so when the server has no API key', async () => {
-    const gemini = fakeGemini(geminiAnswer(JSON.stringify(reply)));
+    const gemini = fakeGemini(() => geminiAnswer(JSON.stringify(reply)));
     const result = await run(post(goodBody), { fetch: gemini.fetch, apiKey: undefined });
     expect(result.status).toBe(503);
     expect(gemini.calls.length).toBe(0);
   });
 
-  it.each<[string, Response | (() => never), number]>([
-    ['Gemini is out of quota', new Response('{}', { status: 429 }), 503],
-    ['Gemini is overloaded', new Response('{}', { status: 503 }), 503],
-    ['Gemini fails', new Response('{"error":{"message":"Bad field"}}', { status: 400 }), 502],
-    ['Gemini sends no text', new Response(JSON.stringify({ candidates: [{ finishReason: 'OTHER' }] })), 502],
-    ['Gemini sends the wrong shape', geminiAnswer('{"text":"Salvē"}'), 502],
-    ['Gemini cannot be reached', () => { throw new TypeError('fetch failed'); }, 504],
+  it.each<[string, (init: RequestInit) => Response, number]>([
+    ['Gemini is out of quota', () => new Response('{}', { status: 429 }), 503],
+    ['Gemini is overloaded', () => new Response('{}', { status: 503 }), 503],
+    ['Gemini fails', () => new Response('{"error":{"message":"Bad field"}}', { status: 400 }), 502],
+    ['Gemini fails and its error body breaks', () => new Response(brokenBody(), { status: 400 }), 502],
+    ['Gemini answers but the body breaks', () => new Response(brokenBody(), { status: 200 }), 502],
+    ['Gemini sends no text', () => new Response(JSON.stringify({ candidates: [{ finishReason: 'OTHER' }] })), 502],
+    ['Gemini sends parts that are not a list', () => new Response('{"candidates":[{"content":{"parts":{}}}]}'), 502],
+    ['Gemini sends the wrong shape', () => geminiAnswer('{"text":"Salvē"}'), 502],
     [
-      'Gemini times out',
+      'Gemini cannot be reached',
       () => {
-        throw new DOMException('The operation timed out.', 'TimeoutError');
+        throw new TypeError('fetch failed');
       },
       504,
     ],
-  ])('turns "%s" into a friendly error', async (_, response, status) => {
-    const result = await run(post(goodBody), { fetch: fakeGemini(response).fetch });
+  ])('turns "%s" into a friendly error', async (_, respond, status) => {
+    const result = await run(post(goodBody), { fetch: fakeGemini(respond).fetch });
     expect(result.status).toBe(status);
     expect(result.body.ok).toBe(false);
     expect(typeof result.body.error).toBe('string');
+  });
+
+  it('times out when Gemini starts answering but never finishes', async () => {
+    const gemini = fakeGemini((init) => new Response(hangingBody(init.signal), { status: 200 }));
+    const result = await run(post(goodBody), { fetch: gemini.fetch, timeoutMs: 30 });
+    expect(result).toMatchObject({ status: 504, body: { ok: false, error: 'The AI took too long. Try again.' } });
+  });
+});
+
+describe('isJsonContentType', () => {
+  it.each<[string | null, boolean]>([
+    ['application/json', true],
+    ['APPLICATION/JSON', true],
+    [' application/json ; charset=utf-8', true],
+    ['application/json-patch+json', false],
+    ['text/plain; note=application/json', false],
+    ['', false],
+    [null, false],
+  ])('%s -> %s', (header, expected) => {
+    expect(isJsonContentType(header)).toBe(expected);
+  });
+});
+
+describe('readLimitedText', () => {
+  /** A stream of `chunks` chunks of `size` bytes that counts how many were pulled. */
+  function counted(chunks: number, size: number) {
+    let pulled = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (pulled === chunks) return controller.close();
+        pulled++;
+        controller.enqueue(new Uint8Array(size).fill(97)); // "aaa…"
+      },
+    });
+    return { stream, pulled: () => pulled };
+  }
+
+  it('reads a body up to the limit, inclusive', async () => {
+    const { stream } = counted(4, MAX_BODY_BYTES / 4);
+    expect((await readLimitedText(stream, MAX_BODY_BYTES))?.length).toBe(MAX_BODY_BYTES);
+  });
+
+  it('stops reading as soon as the body passes the limit', async () => {
+    const { stream, pulled } = counted(100, 10_000); // 1 MB on offer
+    expect(await readLimitedText(stream, MAX_BODY_BYTES)).toBe(null);
+    expect(pulled()).toBeLessThan(10); // 4 chunks pass 32 KB; far from all 100
+  });
+
+  it('decodes characters split across chunks', async () => {
+    const bytes = new TextEncoder().encode('salvē');
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, 5)); // "salv" + the first byte of "ē"
+        controller.enqueue(bytes.slice(5));
+        controller.close();
+      },
+    });
+    expect(await readLimitedText(stream, 100)).toBe('salvē');
+  });
+
+  it('treats no body as empty text', async () => {
+    expect(await readLimitedText(null, 100)).toBe('');
   });
 });

@@ -49,21 +49,32 @@ export function geminiRequestBody(instructions: string, messages: readonly ChatM
 
 /**
  * The answer's text from a generateContent response (any JSON), or why there isn't one.
+ * Every level is checked, because a broken answer must become a friendly error, not a crash.
  * The text is then checked with parseChatReply.
  */
 export function geminiText(response: unknown): Result<string> {
-  const data = response as {
-    candidates?: { finishReason?: string; content?: { parts?: { text?: unknown }[] } }[];
-    promptFeedback?: { blockReason?: string };
-  } | null;
-  if (typeof data !== 'object' || data === null) return err('Gemini sent an empty answer.');
-  if (data.promptFeedback?.blockReason) return err(`Gemini blocked the message (${data.promptFeedback.blockReason}).`);
+  if (!isObject(response)) return err('Gemini sent an empty answer.');
 
-  const candidate = data.candidates?.[0];
-  const text = (candidate?.content?.parts ?? [])
-    .map((part) => (typeof part.text === 'string' ? part.text : ''))
-    .join('');
-  if (text.trim() === '') return err(`Gemini sent no text (finishReason: ${candidate?.finishReason ?? 'unknown'}).`);
-  if (candidate?.finishReason === 'MAX_TOKENS') return err('Gemini stopped before finishing the answer.');
+  const feedback = response.promptFeedback;
+  if (isObject(feedback) && typeof feedback.blockReason === 'string') {
+    return err(`Gemini blocked the message (${feedback.blockReason}).`);
+  }
+
+  const candidates = response.candidates;
+  if (candidates !== undefined && !Array.isArray(candidates)) return err('Gemini sent candidates in the wrong shape.');
+  const candidate: unknown = candidates?.[0];
+  const finishReason = isObject(candidate) && typeof candidate.finishReason === 'string' ? candidate.finishReason : 'unknown';
+
+  const content = isObject(candidate) ? candidate.content : undefined;
+  const parts = isObject(content) ? content.parts : undefined;
+  if (parts !== undefined && !Array.isArray(parts)) return err('Gemini sent parts in the wrong shape.');
+
+  const text = (parts ?? []).map((part: unknown) => (isObject(part) && typeof part.text === 'string' ? part.text : '')).join('');
+  if (text.trim() === '') return err(`Gemini sent no text (finishReason: ${finishReason}).`);
+  if (finishReason === 'MAX_TOKENS') return err('Gemini stopped before finishing the answer.');
   return ok(text);
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

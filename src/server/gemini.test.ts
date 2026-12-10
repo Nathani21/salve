@@ -49,6 +49,10 @@ describe('geminiRequestBody', () => {
 describe('geminiText', () => {
   const answer = (parts: unknown[], finishReason = 'STOP') => ({ candidates: [{ finishReason, content: { parts } }] });
 
+  it('skips broken parts and keeps the text ones', () => {
+    expect(geminiText(answer([null, 7, { text: '{"reply":"Salvē"}' }]))).toEqual({ ok: true, value: '{"reply":"Salvē"}' });
+  });
+
   it('joins the text parts', () => {
     expect(geminiText(answer([{ text: '{"reply":' }, { text: '"Salvē"}' }]))).toEqual({
       ok: true,
@@ -62,6 +66,9 @@ describe('geminiText', () => {
     ['no text', answer([], 'OTHER'), 'Gemini sent no text (finishReason: OTHER).'],
     ['no candidates', {}, 'Gemini sent no text (finishReason: unknown).'],
     ['a cut-off answer', answer([{ text: '{"reply":"Sal' }], 'MAX_TOKENS'), 'Gemini stopped before finishing the answer.'],
+    ['parts that are not a list', { candidates: [{ content: { parts: {} } }] }, 'Gemini sent parts in the wrong shape.'],
+    ['candidates that are not a list', { candidates: 'x' }, 'Gemini sent candidates in the wrong shape.'],
+    ['a null part', answer([null], 'STOP'), 'Gemini sent no text (finishReason: STOP).'],
   ])('explains %s', (_, response, error) => {
     expect(geminiText(response)).toEqual({ ok: false, error });
   });
