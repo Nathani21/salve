@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type ChatReply } from '../lib/chat.js';
 import { MAX_BODY_BYTES, handleChat, isJsonContentType, readLimitedText, type ChatDeps } from './chat-handler.js';
+import type { LimitCheck } from './limits.js';
 
 const reply: ChatReply = {
   reply: 'Salvē, Nathaniel!',
@@ -63,7 +64,7 @@ function post(body: unknown, contentType = 'application/json'): Request {
 }
 
 async function run(request: Request, deps: Partial<ChatDeps> & Pick<ChatDeps, 'fetch'>) {
-  const response = await handleChat(request, { apiKey: 'test-key', model: 'gemini-test', ...deps });
+  const response = await handleChat(request, { apiKey: 'test-key', model: 'gemini-test', limits: [], ...deps });
   return { status: response.status, body: await response.json(), headers: response.headers };
 }
 
@@ -143,6 +144,66 @@ describe('handleChat', () => {
     const gemini = fakeGemini((init) => new Response(hangingBody(init.signal), { status: 200 }));
     const result = await run(post(goodBody), { fetch: gemini.fetch, timeoutMs: 30 });
     expect(result).toMatchObject({ status: 504, body: { ok: false, error: 'The AI took too long. Try again.' } });
+  });
+});
+
+describe('handleChat rate limits', () => {
+  const NOW = Date.UTC(2026, 11, 11, 12, 0);
+
+  function limitCheck(success: boolean) {
+    const asked: string[] = [];
+    const check: LimitCheck = {
+      name: 'visitor',
+      scope: 'visitor',
+      limit: async (id) => {
+        asked.push(id);
+        return { success, reset: NOW + 120_000 };
+      },
+    };
+    return { check, asked };
+  }
+
+  it('answers 429 with Retry-After and does not call Gemini when a limit says no', async () => {
+    const gemini = fakeGemini(() => geminiAnswer(JSON.stringify(reply)));
+    const limit = limitCheck(false);
+    const request = post(goodBody);
+    request.headers.set('x-real-ip', '203.0.113.7');
+    const result = await run(request, { fetch: gemini.fetch, limits: [limit.check], now: () => NOW });
+    expect(result.status).toBe(429);
+    expect(result.headers.get('retry-after')).toBe('120');
+    expect(result.body).toEqual({
+      ok: false,
+      error: "You're sending messages quickly. Please wait 2 minutes and try again.",
+    });
+    expect(gemini.calls.length).toBe(0);
+    expect(limit.asked[0]).toMatch(/^[0-9a-f]{32}$/); // a hash, not the IP
+  });
+
+  it('calls Gemini when the limits allow', async () => {
+    const gemini = fakeGemini(() => geminiAnswer(JSON.stringify(reply)));
+    const result = await run(post(goodBody), { fetch: gemini.fetch, limits: [limitCheck(true).check] });
+    expect(result.status).toBe(200);
+    expect(gemini.calls.length).toBe(1);
+  });
+
+  it('does not count a broken request against the limits', async () => {
+    const limit = limitCheck(true);
+    const result = await run(post({ ...goodBody, sceneId: 'mars' }), {
+      fetch: fakeGemini(() => geminiAnswer(JSON.stringify(reply))).fetch,
+      limits: [limit.check],
+    });
+    expect(result.status).toBe(400);
+    expect(limit.asked).toEqual([]);
+  });
+
+  it('refuses to run when rate limiting should be on but is not set up', async () => {
+    const gemini = fakeGemini(() => geminiAnswer(JSON.stringify(reply)));
+    const result = await run(post(goodBody), { fetch: gemini.fetch, limits: 'missing' });
+    expect(result).toMatchObject({
+      status: 503,
+      body: { ok: false, error: 'The chat is not set up yet (no rate limiting on the server).' },
+    });
+    expect(gemini.calls.length).toBe(0);
   });
 });
 
