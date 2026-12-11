@@ -141,6 +141,13 @@ describe('parseChatReply', () => {
     expect(parseChatRequest({ sceneId: 'salve-forum', messages: next }, IDS).ok).toBe(true);
   });
 
+  it('drops a suggestion with no Latin', () => {
+    const result = parseChatReply(
+      JSON.stringify({ ...good, suggestions: [{ english: 'Yes' }, { latin: 'Ita.', english: 'Yes.' }] }),
+    );
+    expect(result.ok && result.value.suggestions).toEqual([{ latin: 'Ita.', english: 'Yes.' }]);
+  });
+
   it('drops a suggestion too long to send as a learner message, keeping one at the limit', () => {
     const at = 'a'.repeat(LIMITS.maxMessageLength);
     const result = parseChatReply(

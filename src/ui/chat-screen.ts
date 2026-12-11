@@ -2,7 +2,7 @@ import type { Scene } from '../data/scenes.js';
 import { WORDS } from '../data/words.js';
 import { LIMITS, type GlossaryEntry } from '../lib/chat.js';
 import { lookupWord, tokenize } from '../lib/gloss.js';
-import { chatKey, loadJson, saveJson } from '../lib/storage.js';
+import { chatKey, loadJson, removeKey, saveJson } from '../lib/storage.js';
 import {
   addLearnerTurn,
   addReply,
@@ -257,6 +257,8 @@ export function renderChat(root: HTMLElement, scene: Scene): () => void {
     status.classList.remove('error');
     status.textContent = '';
     input.value = '';
+    // Delete first: if storage is full, saving the fresh start can fail while removing still works.
+    removeKey(store, key);
     save();
     render();
   });
