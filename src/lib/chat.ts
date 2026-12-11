@@ -107,6 +107,11 @@ export function parseChatReply(text: string): Result<ChatReply> {
   } catch {
     return err('The answer was not valid JSON.');
   }
+  return checkChatReply(data);
+}
+
+/** The same checks as parseChatReply, for a value that is already parsed (the browser's copy of the server's answer). */
+export function checkChatReply(data: unknown): Result<ChatReply> {
   if (!isObject(data)) return err('The answer was not a JSON object.');
 
   const reply = cleanString(data.reply);
@@ -115,23 +120,9 @@ export function parseChatReply(text: string): Result<ChatReply> {
   if (reply.length > LIMITS.maxReplyLength) return err('The answer was too long.');
   if (typeof data.goalReached !== 'boolean') return err('The answer had no goalReached.');
 
-  const corrections = cleanList(data.corrections, LIMITS.maxCorrections, (item) => {
-    const youWrote = cleanString(item.youWrote);
-    const better = cleanString(item.better);
-    const why = cleanString(item.why);
-    return youWrote && better && why ? { youWrote, better, why } : null;
-  });
-  const glossary = cleanList(data.glossary, LIMITS.maxGlossary, (item) => {
-    const word = cleanString(item.word);
-    const lemma = cleanString(item.lemma);
-    const meaning = cleanString(item.meaning);
-    return word && lemma && meaning ? { word, lemma, meaning } : null;
-  });
-  const suggestions = cleanList(data.suggestions, LIMITS.maxSuggestions, (item) => {
-    const latin = cleanString(item.latin);
-    const english = cleanString(item.english);
-    return latin && english ? { latin, english } : null;
-  });
+  const corrections = cleanCorrections(data.corrections);
+  const glossary = cleanGlossary(data.glossary);
+  const suggestions = cleanSuggestions(data.suggestions);
   if (!corrections || !glossary || !suggestions) return err('The answer had a list in the wrong shape.');
 
   return ok({
@@ -141,6 +132,39 @@ export function parseChatReply(text: string): Result<ChatReply> {
     glossary,
     suggestions,
     goalReached: data.goalReached,
+  });
+}
+
+/** Valid corrections from untrusted JSON (broken items dropped, at most LIMITS.maxCorrections); null if not a list. */
+export function cleanCorrections(value: unknown): Correction[] | null {
+  return cleanList(value, LIMITS.maxCorrections, (item) => {
+    const youWrote = cleanString(item.youWrote);
+    const better = cleanString(item.better);
+    const why = cleanString(item.why);
+    return youWrote && better && why ? { youWrote, better, why } : null;
+  });
+}
+
+/** Valid glossary entries from untrusted JSON (at most LIMITS.maxGlossary); null if not a list. */
+export function cleanGlossary(value: unknown): GlossaryEntry[] | null {
+  return cleanList(value, LIMITS.maxGlossary, (item) => {
+    const word = cleanString(item.word);
+    const lemma = cleanString(item.lemma);
+    const meaning = cleanString(item.meaning);
+    return word && lemma && meaning ? { word, lemma, meaning } : null;
+  });
+}
+
+/**
+ * Valid suggestions from untrusted JSON (at most LIMITS.maxSuggestions); null if not a list.
+ * A suggestion longer than a learner message is dropped: tapping it must give text that can be sent.
+ */
+export function cleanSuggestions(value: unknown): Suggestion[] | null {
+  return cleanList(value, LIMITS.maxSuggestions, (item) => {
+    const latin = cleanString(item.latin);
+    const english = cleanString(item.english);
+    if (!latin || !english || latin.length > LIMITS.maxMessageLength) return null;
+    return { latin, english };
   });
 }
 

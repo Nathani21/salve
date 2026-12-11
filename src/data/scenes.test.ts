@@ -13,12 +13,15 @@ describe('the scenes', () => {
       const texts = [
         scene.title,
         scene.subtitle,
+        scene.speaker,
         scene.character,
         scene.setting,
         scene.goal,
+        scene.task,
         scene.opening.latin,
         scene.opening.english,
         ...scene.focus.flatMap((p) => [p.latin, p.english]),
+        ...scene.starters.flatMap((p) => [p.latin, p.english]),
       ];
       for (const text of texts) {
         expect(text.trim()).toBe(text);
@@ -32,6 +35,13 @@ describe('the scenes', () => {
     for (const scene of SCENES) {
       expect(scene.focus.length).toBeGreaterThanOrEqual(3);
       expect(scene.focus.length).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it('each offer 2 or 3 starter replies', () => {
+    for (const scene of SCENES) {
+      expect(scene.starters.length).toBeGreaterThanOrEqual(2);
+      expect(scene.starters.length).toBeLessThanOrEqual(3);
     }
   });
 });
