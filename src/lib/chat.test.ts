@@ -141,6 +141,14 @@ describe('parseChatReply', () => {
     expect(parseChatRequest({ sceneId: 'salve-forum', messages: next }, IDS).ok).toBe(true);
   });
 
+  it('drops a suggestion too long to send as a learner message, keeping one at the limit', () => {
+    const at = 'a'.repeat(LIMITS.maxMessageLength);
+    const result = parseChatReply(
+      JSON.stringify({ ...good, suggestions: [{ latin: at, english: 'ok' }, { latin: `${at}a`, english: 'too long' }] }),
+    );
+    expect(result.ok && result.value.suggestions).toEqual([{ latin: at, english: 'ok' }]);
+  });
+
   it('keeps at most the limit of each list', () => {
     const suggestions = Array.from({ length: 6 }, (_, i) => ({ latin: `S${i}`, english: `s${i}` }));
     const result = parseChatReply(JSON.stringify({ ...good, suggestions }));

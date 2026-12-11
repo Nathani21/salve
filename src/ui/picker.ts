@@ -1,6 +1,7 @@
 import { SCENES } from '../data/scenes.js';
-import { browserStore, chatKey, loadJson } from '../lib/storage.js';
+import { chatKey, loadJson } from '../lib/storage.js';
 import { parseTranscript } from '../lib/transcript.js';
+import { browserStore } from './browser-store.js';
 import { el } from './dom.js';
 
 /** The home screen: what salve is, and a card for each scene. */

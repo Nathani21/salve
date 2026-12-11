@@ -1,17 +1,9 @@
 import { findScene } from '../data/scenes.js';
+import { sceneIdFromHash } from '../lib/routes.js';
 import { renderChat } from './chat-screen.js';
 import { renderPicker } from './picker.js';
 
-/**
- * Hash routes, so each screen has a link and Back works with no router:
- *   #/               the scene list
- *   #/scene/<id>     a scene's chat
- */
-export function sceneIdFromHash(hash: string): string | null {
-  const match = /^#\/scene\/([a-z]+(?:-[a-z]+)*)$/.exec(hash);
-  return match ? match[1]! : null;
-}
-
+/** Shows the screen for the current hash (see `src/lib/routes.ts`) and follows hash changes. */
 export function startApp(root: HTMLElement): void {
   let close: (() => void) | null = null;
 

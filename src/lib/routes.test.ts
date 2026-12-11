@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sceneIdFromHash } from './app.js';
+import { sceneIdFromHash } from './routes.js';
 
 describe('sceneIdFromHash', () => {
   it.each<[string, string | null]>([

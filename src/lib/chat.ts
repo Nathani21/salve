@@ -155,12 +155,16 @@ export function cleanGlossary(value: unknown): GlossaryEntry[] | null {
   });
 }
 
-/** Valid suggestions from untrusted JSON (at most LIMITS.maxSuggestions); null if not a list. */
+/**
+ * Valid suggestions from untrusted JSON (at most LIMITS.maxSuggestions); null if not a list.
+ * A suggestion longer than a learner message is dropped: tapping it must give text that can be sent.
+ */
 export function cleanSuggestions(value: unknown): Suggestion[] | null {
   return cleanList(value, LIMITS.maxSuggestions, (item) => {
     const latin = cleanString(item.latin);
     const english = cleanString(item.english);
-    return latin && english ? { latin, english } : null;
+    if (!latin || !english || latin.length > LIMITS.maxMessageLength) return null;
+    return { latin, english };
   });
 }
 

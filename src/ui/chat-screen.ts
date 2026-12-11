@@ -2,11 +2,12 @@ import type { Scene } from '../data/scenes.js';
 import { WORDS } from '../data/words.js';
 import { LIMITS, type GlossaryEntry } from '../lib/chat.js';
 import { lookupWord, tokenize } from '../lib/gloss.js';
-import { browserStore, chatKey, loadJson, removeKey, saveJson } from '../lib/storage.js';
+import { chatKey, loadJson, saveJson } from '../lib/storage.js';
 import {
   addLearnerTurn,
   addReply,
   currentSuggestions,
+  learnerTextProblem,
   parseTranscript,
   removeLastLearnerTurn,
   requestMessages,
@@ -15,6 +16,7 @@ import {
   type Turn,
 } from '../lib/transcript.js';
 import { sendChat } from './api.js';
+import { browserStore } from './browser-store.js';
 import { el, prefersReducedMotion } from './dom.js';
 
 /**
@@ -32,6 +34,12 @@ export function renderChat(root: HTMLElement, scene: Scene): () => void {
 
   const log = el('ol', { class: 'log', attrs: { role: 'log', 'aria-live': 'polite', 'aria-label': 'Conversation' } });
   const status = el('p', { class: 'status', attrs: { role: 'status' } });
+  // Separate from status, so a successful reply doesn't hide it.
+  const storageWarning = el('p', {
+    class: 'storage-warning',
+    text: 'This conversation can\u2019t be saved in this browser (storage is full or blocked), so it will be lost when you leave.',
+  });
+  storageWarning.hidden = true;
   const done = el(
     'p',
     { class: 'goal-done' },
@@ -74,12 +82,13 @@ export function renderChat(root: HTMLElement, scene: Scene): () => void {
       ),
       el('p', { class: 'hint', text: 'Tap a Latin word to see what it means. Stuck? Tap a suggestion, or write in English.' }),
       log,
-      el('footer', { class: 'chat-foot' }, status, done, suggestions, form),
+      el('footer', { class: 'chat-foot' }, storageWarning, status, done, suggestions, form),
     ),
   );
 
+  /** Save the conversation; warn (until a later save works) if the browser won't keep it. */
   function save(): void {
-    saveJson(store, key, transcript);
+    storageWarning.hidden = saveJson(store, key, transcript);
   }
 
   function render(): void {
@@ -193,13 +202,23 @@ export function renderChat(root: HTMLElement, scene: Scene): () => void {
   }
 
   async function submit(text: string): Promise<void> {
-    if (waiting || text.trim() === '') return;
+    if (waiting) return;
+    const problem = learnerTextProblem(text);
+    if (problem) {
+      status.classList.add('error');
+      status.textContent = problem;
+      input.focus();
+      return;
+    }
+
+    // Kept so a failed send puts the conversation back exactly as it was.
+    const before = transcript;
     transcript = addLearnerTurn(transcript, text);
     input.value = '';
     waiting = true;
     status.classList.remove('error');
-    status.textContent = `${scene.speaker} is writing…`;
-    save();
+    status.textContent = `${scene.speaker} is writing\u2026`;
+    save(); // the message is saved while waiting, so leaving or reloading doesn't lose it
     render();
 
     const mine = ++generation;
@@ -213,17 +232,12 @@ export function renderChat(root: HTMLElement, scene: Scene): () => void {
     if (result.ok) {
       transcript = addReply(transcript, result.value);
       status.textContent = '';
-      save();
     } else {
-      // Take the message back and put it in the box, so trying again is one tap.
-      const undone = removeLastLearnerTurn(transcript);
-      if (undone) {
-        transcript = undone.transcript;
-        input.value = undone.text;
-      }
+      transcript = before;
+      input.value = text;
       status.textContent = `${result.error} Your message is back in the box.`;
-      save();
     }
+    save();
     render();
     input.focus();
   }
@@ -240,19 +254,20 @@ export function renderChat(root: HTMLElement, scene: Scene): () => void {
     controller = null;
     waiting = false;
     transcript = startTranscript(scene);
-    removeKey(store, key);
     status.classList.remove('error');
     status.textContent = '';
     input.value = '';
+    save();
     render();
   });
 
   // A message saved without an answer (the visitor left before it came) goes back in the box.
+  // It stays in storage until it's sent again or the scene is started over, so reloading
+  // again before resending doesn't lose it.
   const unanswered = removeLastLearnerTurn(transcript);
   if (unanswered) {
     transcript = unanswered.transcript;
     input.value = unanswered.text;
-    save();
   }
 
   render();

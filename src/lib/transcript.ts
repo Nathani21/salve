@@ -37,7 +37,11 @@ export interface Transcript {
   goalReached: boolean;
 }
 
-/** How many turns a saved conversation keeps (older ones are dropped; requests only send the last few anyway). */
+/**
+ * How many turns a conversation keeps after each reply (older ones are dropped; requests only
+ * send the last few anyway). A saved conversation may hold one more: a message still waiting
+ * for its reply.
+ */
 export const MAX_SAVED_TURNS = 200;
 
 /** A new conversation: the character's opening line, with the scene's starter replies as suggestions. */
@@ -57,11 +61,25 @@ export function startTranscript(scene: Scene): Transcript {
   };
 }
 
-/** Add what the learner wrote (trimmed). Throws on empty text: the page checks before calling. */
+/**
+ * Add what the learner wrote (trimmed, NFC). Nothing is dropped here: if the send fails, the
+ * conversation must be exactly as before. Throws on empty or over-long text (the page checks
+ * first; see `learnerTextProblem`).
+ */
 export function addLearnerTurn(transcript: Transcript, text: string): Transcript {
-  const clean = text.normalize('NFC').trim();
-  if (clean === '') throw new RangeError('addLearnerTurn needs some text');
-  return { ...transcript, turns: keepRecent([...transcript.turns, { role: 'learner', text: clean }]) };
+  const problem = learnerTextProblem(text);
+  if (problem) throw new RangeError(`addLearnerTurn: ${problem}`);
+  return { ...transcript, turns: [...transcript.turns, { role: 'learner', text: cleanText(text) }] };
+}
+
+/** Why this text can't be sent as a learner message, or null if it can. */
+export function learnerTextProblem(text: string): string | null {
+  const clean = cleanText(text);
+  if (clean === '') return 'Write something first.';
+  if (clean.length > LIMITS.maxMessageLength) {
+    return `That message is too long (${clean.length} characters; at most ${LIMITS.maxMessageLength}).`;
+  }
+  return null;
 }
 
 /** Take back the last learner line (when sending it failed), returning the transcript and the text. */
@@ -103,7 +121,8 @@ export function currentSuggestions(transcript: Transcript): Suggestion[] {
  */
 export function parseTranscript(data: unknown, sceneId: string): Transcript | null {
   if (!isObject(data) || data.sceneId !== sceneId || typeof data.goalReached !== 'boolean') return null;
-  if (!Array.isArray(data.turns) || data.turns.length === 0 || data.turns.length > MAX_SAVED_TURNS) return null;
+  // One turn over the cap is allowed: a message still waiting for its reply.
+  if (!Array.isArray(data.turns) || data.turns.length === 0 || data.turns.length > MAX_SAVED_TURNS + 1) return null;
 
   const turns: Turn[] = [];
   for (const item of data.turns) {
@@ -116,7 +135,7 @@ export function parseTranscript(data: unknown, sceneId: string): Transcript | nu
 
 function parseTurn(item: unknown): Turn | null {
   if (!isObject(item) || typeof item.text !== 'string') return null;
-  const text = item.text.normalize('NFC').trim();
+  const text = cleanText(item.text);
   if (text === '') return null;
 
   if (item.role === 'learner') {
@@ -134,6 +153,10 @@ function parseTurn(item: unknown): Turn | null {
     return { role: 'character', text, translation, glossary, suggestions };
   }
   return null;
+}
+
+function cleanText(text: string): string {
+  return text.normalize('NFC').trim();
 }
 
 function keepRecent(turns: Turn[]): Turn[] {

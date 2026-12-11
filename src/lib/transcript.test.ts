@@ -6,6 +6,7 @@ import {
   addLearnerTurn,
   addReply,
   currentSuggestions,
+  learnerTextProblem,
   parseTranscript,
   removeLastLearnerTurn,
   requestMessages,
@@ -88,8 +89,22 @@ describe('a conversation', () => {
     expect(requestMessages(t).length).toBe(LIMITS.maxMessages);
   });
 
-  it('rejects empty learner text', () => {
+  it('rejects empty or over-long learner text', () => {
     expect(() => addLearnerTurn(asked, '   ')).toThrow(RangeError);
+    expect(() => addLearnerTurn(asked, 'a'.repeat(LIMITS.maxMessageLength + 1))).toThrow(RangeError);
+  });
+});
+
+describe('learnerTextProblem', () => {
+  it('accepts text up to the limit, measured after trimming', () => {
+    expect(learnerTextProblem(`  ${'a'.repeat(LIMITS.maxMessageLength)}  `)).toBe(null);
+  });
+
+  it('explains empty and over-long text', () => {
+    expect(learnerTextProblem('  ')).toBe('Write something first.');
+    expect(learnerTextProblem('a'.repeat(LIMITS.maxMessageLength + 1))).toBe(
+      `That message is too long (${LIMITS.maxMessageLength + 1} characters; at most ${LIMITS.maxMessageLength}).`,
+    );
   });
 });
 
@@ -105,11 +120,24 @@ describe('removeLastLearnerTurn', () => {
 });
 
 describe('keeping long conversations small', () => {
-  it(`keeps at most ${MAX_SAVED_TURNS} turns, dropping the oldest`, () => {
-    let t = startTranscript(scene);
-    for (let i = 0; i < MAX_SAVED_TURNS; i++) t = addReply(addLearnerTurn(t, `Salvē ${i}`), reply);
-    expect(t.turns.length).toBe(MAX_SAVED_TURNS);
-    expect(t.turns[t.turns.length - 1]?.text).toBe(reply.reply);
+  let full = startTranscript(scene);
+  for (let i = 0; i < MAX_SAVED_TURNS; i++) full = addReply(addLearnerTurn(full, `Salvē ${i}`), reply);
+
+  it(`keeps at most ${MAX_SAVED_TURNS} turns after a reply, dropping the oldest`, () => {
+    expect(full.turns.length).toBe(MAX_SAVED_TURNS);
+    expect(full.turns[full.turns.length - 1]?.text).toBe(reply.reply);
+  });
+
+  it('drops nothing when the learner sends, so a failed send can go back exactly', () => {
+    const sending = addLearnerTurn(full, 'Valē!');
+    expect(sending.turns.length).toBe(MAX_SAVED_TURNS + 1);
+    expect(sending.turns.slice(0, MAX_SAVED_TURNS)).toEqual(full.turns);
+    expect(removeLastLearnerTurn(sending)?.transcript).toEqual(full);
+  });
+
+  it('saves and reloads a full conversation with a message still waiting', () => {
+    const sending = addLearnerTurn(full, 'Valē!');
+    expect(parseTranscript(JSON.parse(JSON.stringify(sending)), 'salve-forum')).toEqual(sending);
   });
 });
 
@@ -133,7 +161,11 @@ describe('parseTranscript', () => {
     ['a character line too long', { ...saved, turns: [{ role: 'character', text: 'a'.repeat(LIMITS.maxReplyLength + 1), glossary: [], suggestions: [] }] }],
     ['a glossary that is not a list', { ...saved, turns: [{ role: 'character', text: 'Salvē', glossary: 'x', suggestions: [] }] }],
     ['corrections that are not a list', { ...saved, turns: [{ role: 'learner', text: 'Salvē', corrections: 'x' }] }],
-    ['too many turns', { ...saved, turns: Array.from({ length: MAX_SAVED_TURNS + 1 }, () => ({ role: 'learner', text: 'x' })) }],
+    ['too many turns', { ...saved, turns: Array.from({ length: MAX_SAVED_TURNS + 2 }, () => ({ role: 'learner', text: 'x' })) }],
+    ['a turn that is not an object', { ...saved, turns: ['Salvē'] }],
+    ['a turn with no text', { ...saved, turns: [{ role: 'learner' }] }],
+    ['a turn whose text is not a string', { ...saved, turns: [{ role: 'learner', text: 42 }] }],
+    ['suggestions that are not a list', { ...saved, turns: [{ role: 'character', text: 'Salvē', glossary: [], suggestions: 'x' }] }],
   ])('rejects %s', (_, data) => {
     expect(parseTranscript(data, 'salve-forum')).toBe(null);
   });

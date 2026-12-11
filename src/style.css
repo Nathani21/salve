@@ -341,6 +341,15 @@ input {
   font-size: 0.9rem;
 }
 
+.storage-warning {
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bad) 12%, var(--card));
+  color: var(--bad);
+  font-size: 0.85rem;
+}
+
 .status.error {
   color: var(--bad);
   font-weight: 600;
