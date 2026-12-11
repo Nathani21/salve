@@ -1,8 +1,5 @@
 import './style.css';
+import { startApp } from './ui/app.js';
 
-const app = document.querySelector<HTMLDivElement>('#app');
-if (app) {
-  const title = document.createElement('h1');
-  title.textContent = 'salve';
-  app.append(title);
-}
+const root = document.querySelector<HTMLElement>('#app');
+if (root) startApp(root);

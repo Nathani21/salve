@@ -54,6 +54,15 @@ reviews:
     - path: "api/**"
       instructions: >-
         Vercel function entry points. Keep them thin: logic lives in src/server and is tested there.
+    - path: "src/ui/**/*.ts"
+      instructions: >-
+        Browser code. Text from the AI, the server or localStorage must only reach the page via
+        textContent (never innerHTML). Any answer that arrives after the screen changed must be
+        dropped. Keep logic in src/lib with tests; this folder only builds the page.
+    - path: "src/lib/transcript.ts"
+      instructions: >-
+        Pure conversation model. Functions return new objects and never mutate input;
+        parseTranscript treats saved data as untrusted, and every rejection needs a test.
     - path: ".github/workflows/**"
       instructions: >-
         The job must stay named "test", because branch protection requires that check.
