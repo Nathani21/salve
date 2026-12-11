@@ -63,6 +63,10 @@ reviews:
       instructions: >-
         Pure conversation model. Functions return new objects and never mutate input;
         parseTranscript treats saved data as untrusted, and every rejection needs a test.
+    - path: "src/server/limits.ts"
+      instructions: >-
+        Rate limit rules. IP addresses must never be stored or logged (only the hash); only valid
+        requests may be counted; every limit outcome and message needs a test.
     - path: ".github/workflows/**"
       instructions: >-
         The job must stay named "test", because branch protection requires that check.

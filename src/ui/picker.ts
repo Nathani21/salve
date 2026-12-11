@@ -39,7 +39,7 @@ export function renderPicker(root: HTMLElement): void {
       el(
         'p',
         { class: 'fine-print' },
-        'Replies are written by an AI (Google Gemini), so they can contain mistakes. Your messages are sent to Google to get each reply; please don’t type personal information. Conversations are saved only in this browser.',
+        'Replies are written by an AI (Google Gemini), so they can contain mistakes. Your messages are sent to Google to get each reply; please don’t type personal information. Conversations are saved only in this browser. To share the free daily messages fairly, the server counts messages per visitor using a hash of your IP address (never the address itself), kept for up to a day.',
       ),
     ),
   );

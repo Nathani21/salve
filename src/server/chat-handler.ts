@@ -2,6 +2,7 @@ import { SCENES, findScene } from '../data/scenes.js';
 import { WORDS } from '../data/words.js';
 import { parseChatReply, parseChatRequest, sceneInstructions, type ChatReply } from '../lib/chat.js';
 import { geminiRequestBody, geminiText, geminiUrl } from './gemini.js';
+import { checkLimits, limitMessage, visitorId, type LimitCheck } from './limits.js';
 
 /**
  * POST /api/chat: check the request, ask Gemini, check the answer, send it back.
@@ -15,6 +16,14 @@ export interface ChatDeps {
   fetch: typeof fetch;
   /** How long to wait for Gemini (the whole call, including reading its answer) before giving up. */
   timeoutMs?: number;
+  /**
+   * Rate limit checks, run before every Gemini call: the Upstash checks in production,
+   * `[]` only when limits are switched off (local development), or 'missing' when they
+   * should be on but aren't set up, in which case the chat refuses to run unprotected.
+   */
+  limits: readonly LimitCheck[] | 'missing';
+  /** The current time in ms (for "try again in …"); defaults to Date.now. */
+  now?: () => number;
 }
 
 /** What the browser gets: a reply, or a message it can show as it is. */
@@ -26,6 +35,7 @@ const SCENE_IDS: ReadonlySet<string> = new Set(SCENES.map((s) => s.id));
 export async function handleChat(request: Request, deps: ChatDeps): Promise<Response> {
   if (request.method !== 'POST') return answer(405, 'Use POST.', { Allow: 'POST' });
   if (!deps.apiKey) return answer(503, 'The chat is not set up yet (no API key on the server).');
+  if (deps.limits === 'missing') return answer(503, 'The chat is not set up yet (no rate limiting on the server).');
   if (!isJsonContentType(request.headers.get('content-type'))) return answer(415, 'Send JSON.');
 
   const raw = await readLimitedText(request.body, MAX_BODY_BYTES);
@@ -40,6 +50,12 @@ export async function handleChat(request: Request, deps: ChatDeps): Promise<Resp
   const parsed = parseChatRequest(body, SCENE_IDS);
   if (!parsed.ok) return answer(400, parsed.error);
   const scene = findScene(parsed.value.sceneId)!;
+
+  // Only valid requests count against the limits, so a broken page can't use up anyone's allowance.
+  const limited = await checkLimits(deps.limits, await visitorId(request.headers), (deps.now ?? Date.now)());
+  if (!limited.ok) {
+    return answer(429, limitMessage(limited), { 'Retry-After': String(limited.retryAfterSeconds) });
+  }
 
   const gemini = await callGemini(deps, geminiRequestBody(sceneInstructions(scene, WORDS), parsed.value.messages));
   switch (gemini.kind) {
